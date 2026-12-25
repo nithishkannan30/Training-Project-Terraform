@@ -1,0 +1,12 @@
+# Docker Compose merges this file with docker-compose.yml automatically
+services:
+  jenkins:
+    build: ./jenkins
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [jenkins_home:/var/jenkins_home]
+    depends_on: [api]
+
+volumes:
+  jenkins_home:
