@@ -5,6 +5,9 @@ import psycopg
 import redis
 from psycopg.types.json import Jsonb
 
+import github
+import report
+
 # Config files inside a PR could switch off checks or load the author's own code
 UNTRUSTED_CONFIG = {".checkov.yaml", ".checkov.yml", "trivy.yaml", ".trivyignore", ".trivyignore.yaml"}
 
@@ -49,27 +52,45 @@ def scan(code_dir):
             "trivy": json.loads(trivy.stdout)}
 
 
+def publish(action, *args):
+    try:
+        action(*args)
+    except Exception as e:  # results are already saved, so just report it
+        print(f"GitHub update failed: {e}", flush=True)
+
+
 def process(review_id, db_url):
     with psycopg.connect(db_url) as db:
-        row = db.execute("UPDATE reviews SET status='IN_PROGRESS' WHERE id=%s RETURNING repo, commit_sha",
-                         (review_id,)).fetchone()
+        row = db.execute("""UPDATE reviews SET status='IN_PROGRESS' WHERE id=%s
+                            RETURNING repo, pr_number, commit_sha""", (review_id,)).fetchone()
     if row is None:
         return
+    repo, pr, sha = row
+    publish(github.set_status, repo, sha, "pending", "Review running")
     try:
         with tempfile.TemporaryDirectory() as tmp:  # deleted after every review
-            download(row[0], row[1], tmp)
-            results = scan(tmp)
+            download(repo, sha, tmp)
+            root = next(Path(tmp).iterdir())  # the archive has one top folder
+            results = scan(root)
+        findings, skipped = report.normalize(results, root)
+        status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
-            for tool, output in results.items():
+            for tool, output in {**results, "findings": findings}.items():
                 db.execute("""INSERT INTO scan_results (review_id, tool, output) VALUES (%s, %s, %s)
                               ON CONFLICT (review_id, tool) DO UPDATE SET output = EXCLUDED.output""",
                            (review_id, tool, Jsonb(output)))
-            db.execute("UPDATE reviews SET status='SCANNED' WHERE id=%s", (review_id,))
-        print(f"review {review_id}: SCANNED", flush=True)
+            db.execute("UPDATE reviews SET status=%s WHERE id=%s", (status, review_id))
     except Exception as e:  # one bad review must not stop the worker
         with psycopg.connect(db_url) as db:
             db.execute("UPDATE reviews SET status='FAILED' WHERE id=%s", (review_id,))
+        publish(github.set_status, repo, sha, "error", "Review could not finish")
         print(f"review {review_id}: FAILED: {e}", flush=True)
+        return
+    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha)
+    publish(github.upsert_comment, repo, pr, text)
+    publish(github.set_status, repo, sha, "failure" if status == "BLOCKED" else "success",
+            f"{len(findings)} findings, {status.lower()}")
+    print(f"review {review_id}: {status}, {len(findings)} findings", flush=True)
 
 
 def main():

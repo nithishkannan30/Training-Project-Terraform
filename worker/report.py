@@ -1,0 +1,74 @@
+"""Turns Checkov and Trivy output into one list of findings."""
+
+# Same problem, different IDs in the two tools
+SAME_ISSUE = {"AWS-0107": "CKV_AWS_24", "AWS-0080": "CKV_AWS_16", "AWS-0086": "CKV_AWS_53",
+              "AWS-0087": "CKV_AWS_54", "AWS-0091": "CKV_AWS_55", "AWS-0093": "CKV_AWS_56"}
+# Free Checkov gives no severity, so we set it for the rules we care about
+SEVERITY = {k: "HIGH" for k in SAME_ISSUE.values()}
+BLOCKING = {"HIGH", "CRITICAL"}
+ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+MARKER = "<!-- tf-reviewer -->"
+
+
+def normalize(results, root=""):
+    found, skipped = {}, []
+
+    def add(rule, severity, resource, file, line, message, source):
+        file = file.lstrip("/")
+        key = (file, resource, SAME_ISSUE.get(rule, rule))
+        if key in found:
+            old = found[key]
+            if source not in old["source"].split("+"):
+                old["source"] += "+" + source
+            old["severity"] = min(old["severity"], severity, key=ORDER.index)
+            return
+        found[key] = {"rule_id": key[2], "severity": severity, "resource": resource,
+                      "file": file, "line": line, "message": message, "source": source}
+
+    checkov = results["checkov"]
+    for block in checkov if isinstance(checkov, list) else [checkov]:
+        data = block.get("results", {})
+        for c in data.get("failed_checks", []):
+            add(c["check_id"], (c.get("severity") or SEVERITY.get(c["check_id"], "MEDIUM")).upper(),
+                c["resource"], c["file_path"], c["file_line_range"][0], c["check_name"], "checkov")
+        for c in data.get("skipped_checks", []):
+            skipped.append(f"{c['check_id']} on {c['resource']}")
+        for path in data.get("parsing_errors", []):  # unreadable code must never pass
+            path = path.removeprefix(str(root)).lstrip("/")
+            add("PARSE_ERROR", "HIGH", path, path, 1, "File could not be read by the scanner", "checkov")
+
+    for target in results["trivy"].get("Results", []):
+        for m in target.get("Misconfigurations", []):
+            cause = m.get("CauseMetadata", {})
+            add(m["ID"], m.get("Severity", "UNKNOWN"), cause.get("Resource") or target["Target"],
+                target["Target"], cause.get("StartLine", 1), m["Title"], "trivy")
+
+    findings = sorted(found.values(), key=lambda f: (ORDER.index(f["severity"]), f["file"], f["line"]))
+    return findings, skipped
+
+
+def is_blocked(findings):
+    return any(f["severity"] in BLOCKING for f in findings)
+
+
+def clean(text):  # text from the PR must not break the table or ping people
+    return str(text).replace("|", "\\|").replace("\n", " ").replace("`", "'").replace("@", "@\u200b")
+
+
+def render(findings, skipped, unformatted, sha):
+    blocking = sum(f["severity"] in BLOCKING for f in findings)
+    lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
+             f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings."]
+    if findings:
+        lines += ["", "| Severity | Rule | Resource | Location | Problem |", "| --- | --- | --- | --- | --- |"]
+        for f in findings[:30]:
+            lines.append(f"| {f['severity']} | {f['rule_id']} | `{clean(f['resource'])}` | "
+                         f"`{clean(f['file'])}:{f['line']}` | {clean(f['message'])} |")
+        if len(findings) > 30:
+            lines.append(f"\n{len(findings) - 30} more not shown.")
+    if skipped:
+        lines.append(f"\n**Checks skipped by code comments ({len(skipped)}):** "
+                     + ", ".join(clean(s) for s in skipped[:10]))
+    if unformatted:
+        lines.append(f"\n{len(unformatted)} file(s) need `terraform fmt`.")
+    return "\n".join(lines)

@@ -1,5 +1,8 @@
 # Docker Compose merges this file with docker-compose.yml automatically
 services:
+  worker:
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it
   jenkins:
     build: ./jenkins
     environment:
