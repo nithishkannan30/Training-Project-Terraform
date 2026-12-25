@@ -8,5 +8,6 @@ resource "aws_instance" "app" {
 }
 
 variable "ami_id" {
-  type = string
+  type    = string
+  default = "ami-0123456789abcdef0" # placeholder so plan can run
 }

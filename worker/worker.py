@@ -52,6 +52,15 @@ def scan(code_dir):
             "trivy": json.loads(trivy.stdout)}
 
 
+def request_plan(code_dir):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        tar.add(code_dir, arcname=".")
+    req = urllib.request.Request(os.environ.get("PLANNER_URL", "http://planner:9000"), buf.getvalue())
+    with urllib.request.urlopen(req, timeout=900) as res:
+        return json.load(res)
+
+
 def publish(action, *args):
     try:
         action(*args)
@@ -72,6 +81,7 @@ def process(review_id, db_url):
             download(repo, sha, tmp)
             root = next(Path(tmp).iterdir())  # the archive has one top folder
             results = scan(root)
+            results["plan"] = request_plan(root)
         findings, skipped = report.normalize(results, root)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
@@ -86,7 +96,7 @@ def process(review_id, db_url):
         publish(github.set_status, repo, sha, "error", "Review could not finish")
         print(f"review {review_id}: FAILED: {e}", flush=True)
         return
-    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha)
+    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha, results["plan"])
     publish(github.upsert_comment, repo, pr, text)
     publish(github.set_status, repo, sha, "failure" if status == "BLOCKED" else "success",
             f"{len(findings)} findings, {status.lower()}")

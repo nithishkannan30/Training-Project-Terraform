@@ -43,6 +43,10 @@ def normalize(results, root=""):
             add(m["ID"], m.get("Severity", "UNKNOWN"), cause.get("Resource") or target["Target"],
                 target["Target"], cause.get("StartLine", 1), m["Title"], "trivy")
 
+    for p in results.get("plan", []):  # code that cannot be planned must not pass
+        if not p["ok"]:
+            add("PLAN_ERROR", "HIGH", p["dir"], p["dir"], 1, p["error"][-300:], "terraform")
+
     findings = sorted(found.values(), key=lambda f: (ORDER.index(f["severity"]), f["file"], f["line"]))
     return findings, skipped
 
@@ -55,10 +59,17 @@ def clean(text):  # text from the PR must not break the table or ping people
     return str(text).replace("|", "\\|").replace("\n", " ").replace("`", "'").replace("@", "@\u200b")
 
 
-def render(findings, skipped, unformatted, sha):
+def plan_summary(plans):
+    changes = [c for p in plans if p["ok"] for c in p["plan"].get("resource_changes", [])]
+    created = sum("create" in c["change"]["actions"] for c in changes)
+    return f"Plan ran in {sum(p['ok'] for p in plans)} of {len(plans)} folder(s): {created} resources would be created."
+
+
+def render(findings, skipped, unformatted, sha, plans=()):
     blocking = sum(f["severity"] in BLOCKING for f in findings)
     lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
-             f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings."]
+             f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings.",
+             plan_summary(plans)]
     if findings:
         lines += ["", "| Severity | Rule | Resource | Location | Problem |", "| --- | --- | --- | --- | --- |"]
         for f in findings[:30]:

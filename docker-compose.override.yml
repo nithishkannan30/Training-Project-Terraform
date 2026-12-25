@@ -3,6 +3,17 @@ services:
   worker:
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it
+      PLANNER_URL: http://planner:9000
+    networks: [default, sandbox]
+  planner:
+    build: {context: ., dockerfile: planner/Dockerfile}
+    networks: [sandbox]                 # no internet, cannot reach the database
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 200
   jenkins:
     build: ./jenkins
     environment:
@@ -10,6 +21,10 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     volumes: [jenkins_home:/var/jenkins_home]
     depends_on: [api]
+
+networks:
+  sandbox:
+    internal: true
 
 volumes:
   jenkins_home:
