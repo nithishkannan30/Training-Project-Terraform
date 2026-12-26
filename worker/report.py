@@ -93,7 +93,28 @@ def cost_section(money):
     return lines
 
 
-def render(findings, skipped, unformatted, sha, plans=(), money=None):
+def prose(text):  # AI text: no HTML, links or pings
+    return clean(text).replace("<", "&lt;").replace("](", "] (")
+
+
+def ai_section(ai):
+    if ai.get("status") == "error":
+        return ["\nAI suggestions could not be generated for this run."]
+    if not ai.get("items"):
+        return []
+    lines = ["\n### Suggested fixes (AI, not yet verified)",
+             "Review before using. `<REDACTED>` marks a hidden value: keep your original there."]
+    for item in ai["items"]:
+        lines += [f"<details><summary><code>{clean(item['resource'])}</code> "
+                  f"({clean(', '.join(item['rules']))})</summary>", "", prose(item["explanation"])]
+        code = item["fixed_code"]
+        if code and len(code) <= 4000:
+            lines += ["", "~~~~hcl", code.replace("~~~~", ""), "~~~~"]
+        lines += ["", "</details>"]
+    return lines
+
+
+def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None):
     blocking = sum(f["severity"] in BLOCKING for f in findings)
     lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
              f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings.",
@@ -111,4 +132,5 @@ def render(findings, skipped, unformatted, sha, plans=(), money=None):
                      + ", ".join(clean(s) for s in skipped[:10]))
     if unformatted:
         lines.append(f"\n{len(unformatted)} file(s) need `terraform fmt`.")
+    lines += ai_section(ai or {})
     return "\n".join(lines)
