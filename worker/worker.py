@@ -9,6 +9,7 @@ import ai
 import cost
 import github
 import report
+import verify
 
 # Config files inside a PR could switch off checks or load the author's own code
 UNTRUSTED_CONFIG = {".checkov.yaml", ".checkov.yml", "trivy.yaml", ".trivyignore", ".trivyignore.yaml"}
@@ -85,6 +86,20 @@ def check_policies(plans):
     return found
 
 
+def analyze(root):
+    """All the checks on one copy of the code. Also used to test AI fixes."""
+    results = scan(root)
+    results["plan"] = request_plan(root)
+    results["policy"] = check_policies(results["plan"])
+    return results
+
+
+def recheck(root):
+    results = analyze(root)
+    findings, skipped = report.normalize(results, root)
+    return findings, skipped, results["plan"]
+
+
 def publish(action, *args):
     try:
         action(*args)
@@ -104,12 +119,11 @@ def process(review_id, db_url):
         with tempfile.TemporaryDirectory() as tmp:  # deleted after every review
             download(repo, sha, tmp)
             root = next(Path(tmp).iterdir())  # the archive has one top folder
-            results = scan(root)
-            results["plan"] = request_plan(root)
-            results["policy"] = check_policies(results["plan"])
+            results = analyze(root)
             results["cost"] = cost.estimate(results["plan"])
             findings, skipped = report.normalize(results, root)
             results["ai"] = ai.suggest(findings, root)  # needs the code, so inside this block
+            results["ai"] = verify.check(results["ai"], root, findings, skipped, recheck)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
             for tool, output in {**results, "findings": findings}.items():

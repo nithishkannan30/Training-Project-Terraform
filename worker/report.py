@@ -102,11 +102,14 @@ def ai_section(ai):
         return ["\nAI suggestions could not be generated for this run."]
     if not ai.get("items"):
         return []
-    lines = ["\n### Suggested fixes (AI, not yet verified)",
-             "Review before using. `<REDACTED>` marks a hidden value: keep your original there."]
+    lines = ["\n### Suggested fixes (AI)",
+             "**Verified** means the fix passed the same scanners, plan and policies on a copy of this code. "
+             "It does not test your app, and some changes make Terraform replace the resource.",
+             "`<REDACTED>` marks a hidden value: keep your original there."]
     for item in ai["items"]:
+        badge = "✅ Verified" if item.get("verified") else "❌ Not verified: " + clean(item.get("reason", ""))
         lines += [f"<details><summary><code>{clean(item['resource'])}</code> "
-                  f"({clean(', '.join(item['rules']))})</summary>", "", prose(item["explanation"])]
+                  f"({clean(', '.join(item['rules']))}) {badge}</summary>", "", prose(item["explanation"])]
         code = item["fixed_code"]
         if code and len(code) <= 4000:
             lines += ["", "~~~~hcl", code.replace("~~~~", ""), "~~~~"]
