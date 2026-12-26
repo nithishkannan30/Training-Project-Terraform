@@ -1,5 +1,9 @@
 # Docker Compose merges this file with docker-compose.yml automatically
 services:
+  api:
+    environment:
+      DASHBOARD_USERS: ${DASHBOARD_USERS:-}   # name:password,name2:password2 (in .env)
+      SESSION_SECRET: ${SESSION_SECRET:-}     # optional, keeps you logged in after restarts
   worker:
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it

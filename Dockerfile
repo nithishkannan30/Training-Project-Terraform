@@ -3,6 +3,14 @@ FROM aquasec/trivy:0.76.2 AS trivy
 
 FROM openpolicyagent/conftest:v0.56.0 AS conftest
 
+FROM node:22-slim AS dashboard
+WORKDIR /ui
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci
+COPY dashboard/index.html dashboard/vite.config.js ./
+COPY dashboard/src src
+RUN npm run build
+
 FROM python:3.12-slim
 ADD https://infracost.io/downloads/v2.25.0/infracost-linux-amd64.tar.gz /tmp/infracost.tar.gz
 RUN tar -xzf /tmp/infracost.tar.gz -C /tmp \
@@ -17,6 +25,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api api
+COPY --from=dashboard /ui/dist dashboard_dist
 COPY worker worker
 COPY policies policies
 RUN useradd -m app
