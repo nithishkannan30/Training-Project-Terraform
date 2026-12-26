@@ -12,6 +12,9 @@ import report
 UNTRUSTED_CONFIG = {".checkov.yaml", ".checkov.yml", "trivy.yaml", ".trivyignore", ".trivyignore.yaml"}
 
 
+POLICIES = Path(__file__).resolve().parent.parent / "policies"
+
+
 def download(repo, sha, dest):
     url = f"https://codeload.github.com/{repo}/tar.gz/{sha}"
     with urllib.request.urlopen(url, timeout=60) as res:
@@ -61,6 +64,25 @@ def request_plan(code_dir):
         return json.load(res)
 
 
+def check_policies(plans):
+    """Runs our own rules (never the PR's) on each successful plan."""
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for p in plans:
+            if not p["ok"]:
+                continue
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(p["plan"]))
+            done = run(["conftest", "test", "--no-fail", "-o", "json",
+                        "--policy", str(POLICIES / "rego"), "--data", str(POLICIES / "data"), str(path)], tmp)
+            if done.returncode != 0:
+                raise RuntimeError(f"conftest: {done.stderr[-500:]}")
+            for result in json.loads(done.stdout):
+                for f in result.get("failures", []):
+                    found.append({"dir": p["dir"], "message": f["msg"], **f["metadata"]})
+    return found
+
+
 def publish(action, *args):
     try:
         action(*args)
@@ -82,6 +104,7 @@ def process(review_id, db_url):
             root = next(Path(tmp).iterdir())  # the archive has one top folder
             results = scan(root)
             results["plan"] = request_plan(root)
+            results["policy"] = check_policies(results["plan"])
         findings, skipped = report.normalize(results, root)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:

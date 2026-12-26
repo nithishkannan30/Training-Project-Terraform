@@ -1,7 +1,10 @@
 FROM hashicorp/terraform:1.9 AS terraform
 FROM aquasec/trivy:0.76.2 AS trivy
 
+FROM openpolicyagent/conftest:v0.56.0 AS conftest
+
 FROM python:3.12-slim
+COPY --from=conftest /usr/local/bin/conftest /usr/local/bin/conftest
 COPY --from=terraform /bin/terraform /usr/local/bin/terraform
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 # Checkov gets its own environment so its libraries don't clash with ours
@@ -12,5 +15,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api api
 COPY worker worker
+COPY policies policies
 RUN useradd -m app
 USER app

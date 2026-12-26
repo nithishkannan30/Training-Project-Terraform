@@ -47,6 +47,17 @@ def normalize(results, root=""):
         if not p["ok"]:
             add("PLAN_ERROR", "HIGH", p["dir"], p["dir"], 1, p["error"][-300:], "terraform")
 
+    for v in results.get("policy", []):
+        folder = "" if v["dir"] == "." else v["dir"] + "/"
+        same = [f for f in found.values() if f["rule_id"] == v["rule"] and f["resource"] == v["resource"]
+                and f["file"].startswith(folder)]
+        if same:  # a scanner already reported it, so just credit OPA too
+            if "opa" not in same[0]["source"]:
+                same[0]["source"] += "+opa"
+            same[0]["severity"] = min(same[0]["severity"], "HIGH", key=ORDER.index)
+        else:
+            add(v["rule"], "HIGH", v["resource"], v["dir"], 0, v["message"], "opa")
+
     findings = sorted(found.values(), key=lambda f: (ORDER.index(f["severity"]), f["file"], f["line"]))
     return findings, skipped
 
@@ -74,7 +85,7 @@ def render(findings, skipped, unformatted, sha, plans=()):
         lines += ["", "| Severity | Rule | Resource | Location | Problem |", "| --- | --- | --- | --- | --- |"]
         for f in findings[:30]:
             lines.append(f"| {f['severity']} | {f['rule_id']} | `{clean(f['resource'])}` | "
-                         f"`{clean(f['file'])}:{f['line']}` | {clean(f['message'])} |")
+                         f"`{clean(f['file'])}{':' + str(f['line']) if f['line'] else ''}` | {clean(f['message'])} |")
         if len(findings) > 30:
             lines.append(f"\n{len(findings) - 30} more not shown.")
     if skipped:
