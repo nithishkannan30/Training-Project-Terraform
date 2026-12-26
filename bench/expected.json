@@ -1,0 +1,50 @@
+{
+  "ssh-open-inline": {
+    "rule": "CKV_AWS_24",
+    "report": true
+  },
+  "ssh-open-separate-rule": {
+    "rule": "CKV_AWS_24",
+    "report": true
+  },
+  "ssh-private": {
+    "rule": "CKV_AWS_24",
+    "report": false
+  },
+  "https-open": {
+    "rule": "CKV_AWS_24",
+    "report": false
+  },
+  "rds-unencrypted": {
+    "rule": "CKV_AWS_16",
+    "report": true
+  },
+  "rds-encrypted": {
+    "rule": "CKV_AWS_16",
+    "report": false
+  },
+  "s3-public": {
+    "rule": "CKV_AWS_53",
+    "report": true
+  },
+  "s3-private": {
+    "rule": "CKV_AWS_53",
+    "report": false
+  },
+  "owner-tag-missing": {
+    "rule": "ORG_REQUIRED_TAG",
+    "report": true
+  },
+  "owner-tag-default": {
+    "rule": "ORG_REQUIRED_TAG",
+    "report": false
+  },
+  "wrong-region": {
+    "rule": "ORG_REGION",
+    "report": true
+  },
+  "right-region": {
+    "rule": "ORG_REGION",
+    "report": false
+  }
+}

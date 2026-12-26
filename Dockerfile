@@ -28,5 +28,6 @@ COPY api api
 COPY --from=dashboard /ui/dist dashboard_dist
 COPY worker worker
 COPY policies policies
+COPY bench bench
 RUN useradd -m app
 USER app
