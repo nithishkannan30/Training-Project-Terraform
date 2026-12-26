@@ -4,6 +4,7 @@ services:
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it
       PLANNER_URL: http://planner:9000
+      INFRACOST_CLI_AUTHENTICATION_TOKEN: ${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}   # also from .env
     networks: [default, sandbox]
   planner:
     build: {context: ., dockerfile: planner/Dockerfile}

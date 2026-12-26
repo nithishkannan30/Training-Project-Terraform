@@ -5,6 +5,7 @@ import psycopg
 import redis
 from psycopg.types.json import Jsonb
 
+import cost
 import github
 import report
 
@@ -105,6 +106,7 @@ def process(review_id, db_url):
             results = scan(root)
             results["plan"] = request_plan(root)
             results["policy"] = check_policies(results["plan"])
+            results["cost"] = cost.estimate(results["plan"])
         findings, skipped = report.normalize(results, root)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
@@ -119,7 +121,7 @@ def process(review_id, db_url):
         publish(github.set_status, repo, sha, "error", "Review could not finish")
         print(f"review {review_id}: FAILED: {e}", flush=True)
         return
-    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha, results["plan"])
+    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha, results["plan"], results["cost"])
     publish(github.upsert_comment, repo, pr, text)
     publish(github.set_status, repo, sha, "failure" if status == "BLOCKED" else "success",
             f"{len(findings)} findings, {status.lower()}")

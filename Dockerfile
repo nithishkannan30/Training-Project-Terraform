@@ -4,6 +4,9 @@ FROM aquasec/trivy:0.76.2 AS trivy
 FROM openpolicyagent/conftest:v0.56.0 AS conftest
 
 FROM python:3.12-slim
+ADD https://infracost.io/downloads/v2.25.0/infracost-linux-amd64.tar.gz /tmp/infracost.tar.gz
+RUN tar -xzf /tmp/infracost.tar.gz -C /tmp \
+    && install -m 755 /tmp/infracost /usr/local/bin/infracost && rm /tmp/infracost*
 COPY --from=conftest /usr/local/bin/conftest /usr/local/bin/conftest
 COPY --from=terraform /bin/terraform /usr/local/bin/terraform
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy

@@ -58,6 +58,11 @@ def normalize(results, root=""):
         else:
             add(v["rule"], "HIGH", v["resource"], v["dir"], 0, v["message"], "opa")
 
+    money = results.get("cost", {})
+    if money.get("status") == "ok" and money["limit"] is not None and money["total"] > money["limit"]:
+        add("ORG_BUDGET", "HIGH", "all resources", ".", 0,
+            f"Estimated ${money['total']:.2f}/month is over the ${money['limit']} limit", "infracost")
+
     findings = sorted(found.values(), key=lambda f: (ORDER.index(f["severity"]), f["file"], f["line"]))
     return findings, skipped
 
@@ -76,11 +81,24 @@ def plan_summary(plans):
     return f"Plan ran in {sum(p['ok'] for p in plans)} of {len(plans)} folder(s): {created} resources would be created."
 
 
-def render(findings, skipped, unformatted, sha, plans=()):
+def cost_section(money):
+    if money.get("status") != "ok":
+        return [f"\n**Cost:** not estimated ({money['note']})."] if money else []
+    lines = [f"\n**Estimated cost: ${money['total']:.2f} per month**"]
+    lines += [f"- `{clean(name)}`: ${amount:.2f}" for name, amount in money["top"]]
+    if money["unpriced"]:
+        lines.append(f"- {money['unpriced']} resource(s) have usage-based or unsupported charges not counted.")
+    if money["failed"]:
+        lines.append(f"- {money['failed']} folder(s) could not be priced, so the total is incomplete.")
+    return lines
+
+
+def render(findings, skipped, unformatted, sha, plans=(), money=None):
     blocking = sum(f["severity"] in BLOCKING for f in findings)
     lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
              f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings.",
              plan_summary(plans)]
+    lines += cost_section(money or {})
     if findings:
         lines += ["", "| Severity | Rule | Resource | Location | Problem |", "| --- | --- | --- | --- | --- |"]
         for f in findings[:30]:
