@@ -1,0 +1,17 @@
+# Server only: adds HTTPS in front of the app. Only Caddy is open to the internet.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, jenkins]
+
+volumes:
+  caddy_data:
+  caddy_config:

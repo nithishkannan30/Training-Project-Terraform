@@ -1,0 +1,10 @@
+# Caddy gets and renews the HTTPS certificate by itself
+{$DOMAIN} {
+	# Only the webhook path of Jenkins is public. Its screens are reached by SSH tunnel.
+	handle /generic-webhook-trigger/* {
+		reverse_proxy jenkins:8080
+	}
+	handle {
+		reverse_proxy api:8000
+	}
+}
