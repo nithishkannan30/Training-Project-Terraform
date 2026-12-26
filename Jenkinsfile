@@ -18,6 +18,7 @@ pipeline {
   }
   stages {
     stage('Request review') {
+      when { expression { return env.PR?.trim() } }  // skips the first manual run
       steps {
         withCredentials([string(credentialsId: 'api-secret', variable: 'SECRET')]) {
           // single quotes: branch names are never expanded by Groovy

@@ -1,0 +1,46 @@
+# Docker Compose merges this file with docker-compose.yml automatically
+services:
+  db:
+    restart: unless-stopped
+  queue:
+    restart: unless-stopped
+  api:
+    restart: unless-stopped
+    environment:
+      DASHBOARD_USERS: ${DASHBOARD_USERS:-}   # name:password,name2:password2 (in .env)
+      SESSION_SECRET: ${SESSION_SECRET:-}     # optional, keeps you logged in after restarts
+  worker:
+    restart: unless-stopped
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it
+      PLANNER_URL: http://planner:9000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}             # optional, default gpt-6-luna
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}       # optional, for OpenAI-compatible providers
+      INFRACOST_CLI_AUTHENTICATION_TOKEN: ${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}   # also from .env
+    networks: [default, sandbox]
+  planner:
+    restart: unless-stopped
+    build: {context: ., dockerfile: planner/Dockerfile}
+    networks: [sandbox]                 # no internet, cannot reach the database
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 200
+  jenkins:
+    restart: unless-stopped
+    build: ./jenkins
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [jenkins_home:/var/jenkins_home]
+    depends_on: [api]
+
+networks:
+  sandbox:
+    internal: true
+
+volumes:
+  jenkins_home:

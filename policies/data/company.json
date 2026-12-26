@@ -1,0 +1,1 @@
+{"company": {"required_tags": ["Owner"], "max_monthly_cost_usd": 100, "allowed_regions": ["ap-south-1"]}}
