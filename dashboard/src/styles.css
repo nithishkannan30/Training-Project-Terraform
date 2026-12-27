@@ -18,9 +18,9 @@ th { color: var(--muted); font-weight: 500; }
 .money { font-size: 28px; margin: 0; } .money small { font-size: 14px; color: var(--muted); }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600;
          background: #66708526; white-space: nowrap; }
-.passed, .approved, .verified { background: #12b76a26; color: #12a15e; }
+.passed, .approved, .verified, .applied { background: #12b76a26; color: #12a15e; }
 .blocked, .failed, .rejected, .critical, .high, .not { background: #f0443826; color: #e5483d; }
-.medium, .in_progress, .queued { background: #f7900926; color: #d97f06; }
+.medium, .in_progress, .queued, .awaiting_approval, .planning, .applying { background: #f7900926; color: #d97f06; }
 pre { background: var(--bg); padding: 12px; border-radius: 8px; overflow-x: auto; }
 details { border-top: 1px solid var(--line); padding: 8px 0; } summary { cursor: pointer; }
 input, textarea { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; border-radius: 8px;

@@ -7,13 +7,14 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from api import dashboard
+from api import dashboard, deployments
 
 DB_URL = os.environ["DATABASE_URL"]
 SECRET = os.environ["WEBHOOK_SECRET"].encode()
 queue = redis.Redis.from_url(os.environ["REDIS_URL"])
 app = FastAPI()
 app.include_router(dashboard.router)
+app.include_router(deployments.router)
 
 
 class ReviewRequest(BaseModel):  # like a DTO with validation
@@ -36,6 +37,7 @@ def create_table():
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             UNIQUE (repo, pr_number, commit_sha))""")
     dashboard.create_tables()
+    deployments.create_table()
 
 
 def verify(body: bytes, signature: str):
@@ -70,6 +72,17 @@ async def create_review(request: Request, x_signature_256: str = Header("")):
     with psycopg.connect(DB_URL) as db:
         db.execute("UPDATE reviews SET status='QUEUED' WHERE id=%s AND status='RECEIVED'", (review_id,))
     return {"review_id": review_id, "status": "QUEUED", "duplicate": False}
+
+
+@app.post("/api/deployments", status_code=202)
+async def create_deployment(request: Request, x_signature_256: str = Header("")):
+    body = await request.body()
+    verify(body, x_signature_256)
+    try:
+        merge = deployments.Merge(**json.loads(body))
+    except (ValueError, TypeError, ValidationError):
+        raise HTTPException(422, "bad payload")
+    return deployments.record(merge)
 
 
 UI = Path(__file__).resolve().parent.parent / "dashboard_dist"

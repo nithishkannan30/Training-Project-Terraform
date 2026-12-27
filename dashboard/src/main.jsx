@@ -54,6 +54,42 @@ function Login({ onDone }) {
   );
 }
 
+function Deployments({ onLoggedOut }) {
+  const [list, , reload] = useLive("/deployments", onLoggedOut);
+  const [problem, setProblem] = useState("");
+  if (!list?.length) return null;
+  const decide = (d, decision) => {
+    const removes = d.changes.filter((c) => c.actions.includes("delete")).length;
+    const question = `Apply ${d.changes.length} change(s) to real AWS?` + (removes ? ` ${removes} of them DELETE a resource.` : "");
+    if (decision === "approved" && !confirm(question)) return;
+    api(`/deployments/${d.id}/decision`, { decision }).then(
+      () => { setProblem(""); reload(); },
+      (e) => (e.status === 401 ? onLoggedOut() : setProblem(e.message)),
+    );
+  };
+  return (
+    <section className="card">
+      <h3>Deployments</h3>
+      {problem && <p className="error">{problem}</p>}
+      {list.map((d) => (
+        <details key={d.id} open={d.status === "AWAITING_APPROVAL"}>
+          <summary>{d.repo} #{d.pr_number} <code>{d.merge_sha.slice(0, 7)}</code> <Badge value={d.status} />{d.decided_by && ` by ${d.decided_by}`}</summary>
+          <ul>{d.changes.map((c) => (
+            <li key={c.address} className={c.actions.includes("delete") ? "error" : ""}>{c.actions.join(" then ")} <code>{c.address}</code></li>
+          ))}</ul>
+          {d.message && <pre>{d.message}</pre>}
+          {d.status === "AWAITING_APPROVAL" && (
+            <p>
+              <button onClick={() => decide(d, "approved")}>Approve and apply</button>
+              <button className="reject" onClick={() => decide(d, "rejected")}>Reject</button>
+            </p>
+          )}
+        </details>
+      ))}
+    </section>
+  );
+}
+
 function History({ onLoggedOut }) {
   const [data, error] = useLive("/reviews", onLoggedOut);
   if (!data) return <p>{error || "Loading…"}</p>;
@@ -67,6 +103,7 @@ function History({ onLoggedOut }) {
         ))}
       </div>
       {error && <p className="error">{error}</p>}
+      <Deployments onLoggedOut={onLoggedOut} />
       <div className="card scroll">
         <table>
           <thead><tr><th>Review</th><th>Pull request</th><th>Branch</th><th>Commit</th><th>Result</th><th>Decision</th><th>When</th></tr></thead>
