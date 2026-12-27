@@ -20,7 +20,7 @@ flowchart LR
 - Scans with Checkov and Trivy and merges duplicate findings.
 - Runs `terraform plan` in a locked-down container and checks company rules on the plan with OPA.
 - Estimates monthly cost and blocks PRs over the budget.
-- Suggests fixes with an LLM, then re-runs every check on a copy of the code.
+- A small agent repairs each failing resource: it reads related blocks, tests a fix on a copy, learns from the failure and retries (max 3).
 - Posts a PR comment and a commit status; the dashboard records approve/reject decisions.
 
 ## Run it

@@ -1,4 +1,4 @@
-"""Applies each AI fix to a copy of the code and re-runs every check on it."""
+"""Applies one AI fix to a copy of the code and re-runs every check on it."""
 import re, shutil, tempfile
 from pathlib import Path
 
@@ -25,6 +25,15 @@ def is_one_block(code, original):
     return bool(end) and end.end() == len(code) and code.split("{")[0].split() == original.split("{")[0].split()
 
 
+def scrub(text, original):
+    """Error messages go back to the model, so take secret values out of them."""
+    for line in original.split("\n"):
+        if ai.redact(line) != line:
+            for value in re.findall(r'"([^"]{3,})"', line):
+                text = text.replace(value, "<REDACTED>")
+    return ai.redact(text)
+
+
 def judge(item, root, findings, skipped, analyze):
     """Returns (True, "") only when the fix is proven to work."""
     folder = str(Path(item["file"]).parent)
@@ -48,7 +57,8 @@ def judge(item, root, findings, skipped, analyze):
 
     plan = next((p for p in plans if p["dir"] == folder), None)
     if not plan or not plan["ok"]:
-        return False, "Terraform could not plan the fixed code"
+        why = scrub(plan["error"], block[1])[-400:] if plan else "the folder was not planned"
+        return False, "Terraform could not plan the fixed code: " + why
     planned = [c["address"].split("[")[0] for c in plan["plan"].get("resource_changes", [])]
     if item["resource"].split("[")[0] not in planned:  # for example count = 0
         return False, "fix removes the resource instead of repairing it"
@@ -57,28 +67,15 @@ def judge(item, root, findings, skipped, analyze):
         return f["resource"] == item["resource"] and (folder == "." or f["file"] == folder
                                                       or f["file"].startswith(folder + "/"))
 
-    left = sorted({f["rule_id"] for f in new_findings if mine(f) and f["rule_id"] in item["rules"]})
+    left = sorted({f"{f['rule_id']} ({f['message']})" for f in new_findings
+                   if mine(f) and f["rule_id"] in item["rules"]})
     if left:
         return False, "still failing: " + ", ".join(left)
     before = {(f["file"], f["resource"], f["rule_id"]) for f in findings}
-    added = sorted({f["rule_id"] for f in new_findings if f["severity"] in ("HIGH", "CRITICAL")
+    added = sorted({f"{f['rule_id']} ({f['message']})" for f in new_findings if f["severity"] in ("HIGH", "CRITICAL")
                     and (f["file"], f["resource"], f["rule_id"]) not in before})
     if added:
         return False, "creates new problems: " + ", ".join(added)
     if len(new_skipped) > len(skipped):
         return False, "fix adds skipped checks"
     return True, ""
-
-
-def check(suggestions, root, findings, skipped, analyze):
-    for item in suggestions.get("items", []):
-        if not item["fixed_code"]:
-            item["verified"], item["reason"] = False, "no usable code was suggested"
-            continue
-        try:
-            item["verified"], item["reason"] = judge(item, root, findings, skipped, analyze)
-        except Exception as e:  # anything unexpected means "not verified", never "verified"
-            item["verified"], item["reason"] = False, "the check could not run"
-            print(f"verify failed for {item['resource']}: {e}", flush=True)
-        print(f"fix for {item['resource']}: verified={item['verified']} {item['reason']}", flush=True)
-    return suggestions

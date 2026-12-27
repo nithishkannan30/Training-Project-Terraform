@@ -110,6 +110,8 @@ def ai_section(ai):
         badge = "✅ Verified" if item.get("verified") else "❌ Not verified: " + clean(item.get("reason", ""))
         lines += [f"<details><summary><code>{clean(item['resource'])}</code> "
                   f"({clean(', '.join(item['rules']))}) {badge}</summary>", "", prose(item["explanation"])]
+        if item.get("steps"):
+            lines += ["", "Agent steps:"] + [f"{n}. {prose(s)[:200]}" for n, s in enumerate(item["steps"], 1)]
         code = item["fixed_code"]
         if code and len(code) <= 4000:
             lines += ["", "~~~~hcl", code.replace("~~~~", ""), "~~~~"]

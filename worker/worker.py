@@ -5,11 +5,10 @@ import psycopg
 import redis
 from psycopg.types.json import Jsonb
 
-import ai
+import agent
 import cost
 import github
 import report
-import verify
 
 # Config files inside a PR could switch off checks or load the author's own code
 UNTRUSTED_CONFIG = {".checkov.yaml", ".checkov.yml", "trivy.yaml", ".trivyignore", ".trivyignore.yaml"}
@@ -122,8 +121,8 @@ def process(review_id, db_url):
             results = analyze(root)
             results["cost"] = cost.estimate(results["plan"])
             findings, skipped = report.normalize(results, root)
-            results["ai"] = ai.suggest(findings, root)  # needs the code, so inside this block
-            results["ai"] = verify.check(results["ai"], root, findings, skipped, recheck)
+            # needs the code, so inside this block
+            results["ai"] = agent.run(findings, root, skipped, recheck)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
             for tool, output in {**results, "findings": findings}.items():

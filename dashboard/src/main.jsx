@@ -184,6 +184,7 @@ function Detail({ id, onLoggedOut }) {
                 <code>{item.resource}</code> <Badge value={item.verified ? "Verified" : "Not verified"} />
               </summary>
               <p>{item.explanation}</p>
+              {item.steps?.length > 0 && <ol>{item.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
               {!item.verified && item.reason && <p className="error">{item.reason}</p>}
               {item.fixed_code && <pre>{item.fixed_code}</pre>}
             </details>
