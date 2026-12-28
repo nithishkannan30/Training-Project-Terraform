@@ -119,7 +119,27 @@ def ai_section(ai):
     return lines
 
 
-def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None):
+def sizing_section(sizing):
+    if not sizing.get("items"):
+        return []
+    lines = ["\n### Cost optimizer (AI agent)",
+             "Advice only: it does not change PASSED or BLOCKED, and you decide. Resizing restarts a running server."]
+    for item in sizing["items"]:
+        lines += [f"\n**`{clean(item['resource'])}`** ({clean(item['current'])}): {prose(item['verdict'])}",
+                  f"- Based on: {prose(item['basis'])}"]
+        if item["evidence"]:
+            lines.append(f"- Evidence: {prose(item['evidence'])}")
+        if item["price"]:
+            lines.append(f"- Price: {prose(item['price'])}")
+        elif sizing.get("monthly_total") is not None:
+            lines.append(f"- Estimated monthly total for this code: ${sizing['monthly_total']:.2f}")
+        if item["steps"]:
+            lines += ["", "<details><summary>Agent steps</summary>", ""]
+            lines += [f"{n}. {prose(s)[:200]}" for n, s in enumerate(item["steps"], 1)] + ["", "</details>"]
+    return lines
+
+
+def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None, sizing=None):
     blocking = sum(f["severity"] in BLOCKING for f in findings)
     lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
              f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings.",
@@ -137,5 +157,6 @@ def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None):
                      + ", ".join(clean(s) for s in skipped[:10]))
     if unformatted:
         lines.append(f"\n{len(unformatted)} file(s) need `terraform fmt`.")
+    lines += sizing_section(sizing or {})
     lines += ai_section(ai or {})
     return "\n".join(lines)

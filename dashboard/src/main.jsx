@@ -132,7 +132,7 @@ function Detail({ id, onLoggedOut }) {
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
   if (!data) return <p>{error || "Loading…"}</p>;
-  const { review: r, findings, cost, ai, decisions, latest } = data;
+  const { review: r, findings, cost, ai, sizing, decisions, latest } = data;
   const decide = (decision) => api(`/reviews/${id}/decision`, { decision, note }).then(
     () => { setNote(""); setProblem(""); reload(); },
     (e) => (e.status === 401 ? onLoggedOut() : setProblem(e.message)),
@@ -172,6 +172,23 @@ function Detail({ id, onLoggedOut }) {
               <ul>{cost.top.map(([name, amount]) => <li key={name}><code>{name}</code> ${amount.toFixed(2)}</li>)}</ul>
             </>
           ) : <p>Not estimated: {cost.note}</p>}
+        </section>
+      )}
+
+      {sizing?.items?.length > 0 && (
+        <section className="card">
+          <h3>Cost optimizer (AI agent)</h3>
+          {sizing.items.map((item, i) => (
+            <details key={i} open>
+              <summary><code>{item.resource}</code> ({item.current}): <strong>{item.verdict}</strong></summary>
+              <p>Based on: {item.basis}</p>
+              {item.evidence && <p>Evidence: {item.evidence}</p>}
+              {item.price ? <p>Price: {item.price}</p>
+                : sizing.monthly_total != null && <p>Estimated monthly total for this code: ${sizing.monthly_total.toFixed(2)}</p>}
+              {item.steps.length > 0 && <ol>{item.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
+            </details>
+          ))}
+          <p>Advice only. It does not change PASSED or BLOCKED.</p>
         </section>
       )}
 

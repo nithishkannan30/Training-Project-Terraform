@@ -16,11 +16,15 @@ services:
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # read from .env, never commit it
       PLANNER_URL: http://planner:9000
+      METRICS_SOURCE: ${METRICS_SOURCE:-}         # sample, cloudwatch, or empty
+      AWS_REGION: ap-south-1
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}             # optional, default gpt-6-luna
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}       # optional, for OpenAI-compatible providers
       INFRACOST_CLI_AUTHENTICATION_TOKEN: ${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}   # also from .env
     networks: [default, sandbox]
+    env_file:
+      - {path: metrics.env, required: false}   # read-only AWS keys for usage data
   planner:
     restart: unless-stopped
     build: {context: ., dockerfile: planner/Dockerfile}

@@ -5,3 +5,4 @@
 *.tfvars
 .env
 deployer.env
+metrics.env
