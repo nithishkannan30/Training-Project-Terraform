@@ -106,13 +106,14 @@ def review_detail(review_id: int, user: str = Depends(current_user)):
     saved = {}
     if query("SELECT to_regclass('scan_results') AS t")[0]["t"]:  # the worker creates this table
         rows = query("""SELECT tool, output FROM scan_results
-                        WHERE review_id=%s AND tool IN ('findings', 'cost', 'ai', 'sizing')""", review_id)
+                        WHERE review_id=%s AND tool IN ('findings', 'cost', 'ai', 'sizing', 'intent')""", review_id)
         saved = {r["tool"]: r["output"] for r in rows}
     history = query("SELECT username, decision, note, created_at FROM decisions WHERE review_id=%s ORDER BY id",
                     review_id)
     return {"review": review, "latest": is_latest(review), "findings": saved.get("findings", []),
             "cost": saved.get("cost"), "ai": saved.get("ai"),
-            "sizing": saved.get("sizing"), "decisions": history}
+            "sizing": saved.get("sizing"),
+            "intent": saved.get("intent"), "decisions": history}
 
 
 class Decision(BaseModel):

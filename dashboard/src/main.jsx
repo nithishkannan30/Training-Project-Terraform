@@ -132,7 +132,7 @@ function Detail({ id, onLoggedOut }) {
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
   if (!data) return <p>{error || "Loading…"}</p>;
-  const { review: r, findings, cost, ai, sizing, decisions, latest } = data;
+  const { review: r, findings, cost, ai, sizing, intent, decisions, latest } = data;
   const decide = (decision) => api(`/reviews/${id}/decision`, { decision, note }).then(
     () => { setNote(""); setProblem(""); reload(); },
     (e) => (e.status === 401 ? onLoggedOut() : setProblem(e.message)),
@@ -145,6 +145,30 @@ function Detail({ id, onLoggedOut }) {
         Branch {r.branch}, commit <code>{r.commit_sha.slice(0, 7)}</code>.{" "}
         <a href={`https://github.com/${r.repo}/pull/${r.pr_number}`} target="_blank" rel="noreferrer">Open on GitHub</a>
       </p>
+
+      {intent && (
+        <section className="card">
+          <h3>Intent check (AI agent)</h3>
+          {intent.title && <p>PR title: <strong>{intent.title}</strong></p>}
+          {intent.status === "ok" && intent.flags.length > 0 && (
+            <>
+              <p className="error">{intent.flags.length} change(s) not explained by the title and description:</p>
+              <ul>{intent.flags.map((f, i) => <li key={i}><code>{f.address}</code> ({f.change}): {f.reason}</li>)}</ul>
+            </>
+          )}
+          {intent.status === "ok" && !intent.flags.length && <p>The agent found every change explained.</p>}
+          {intent.status === "no_changes" && <p>No planned resource is added, changed or removed.</p>}
+          {(intent.status === "error" || intent.status === "skipped") && <p>Not checked.</p>}
+          {intent.note && <p>{intent.note}</p>}
+          {intent.changes.length > 0 && (
+            <details>
+              <summary>What this PR changes ({intent.changes.length})</summary>
+              <ul>{intent.changes.map((c) => <li key={c.address}>{c.change}: <code>{c.address}</code></li>)}</ul>
+            </details>
+          )}
+          {intent.steps.length > 0 && <ol>{intent.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
+        </section>
+      )}
 
       <section className="card scroll">
         <h3>Findings ({findings.length})</h3>

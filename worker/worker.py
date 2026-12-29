@@ -10,6 +10,7 @@ import cost
 import cost_agent
 import cost_agent
 import github
+import intent_agent
 import report
 
 # Config files inside a PR could switch off checks or load the author's own code
@@ -127,6 +128,7 @@ def process(review_id, db_url):
             results["ai"] = agent.run(findings, root, skipped, recheck)
             results["sizing"] = cost_agent.run(results["plan"], root, findings, skipped, results["cost"],
                                                recheck, cost.estimate)
+            results["intent"] = intent_agent.run(repo, pr, sha, root, results["plan"], download, request_plan)
         status = "BLOCKED" if report.is_blocked(findings) else "PASSED"
         with psycopg.connect(db_url) as db:
             for tool, output in {**results, "findings": findings}.items():
@@ -140,7 +142,8 @@ def process(review_id, db_url):
         publish(github.set_status, repo, sha, "error", "Review could not finish")
         print(f"review {review_id}: FAILED: {e}", flush=True)
         return
-    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha, results["plan"], results["cost"], results["ai"], results["sizing"])
+    text = report.render(findings, skipped, results["fmt"]["unformatted"], sha, results["plan"], results["cost"], results["ai"], results["sizing"],
+                         results["intent"])
     publish(github.upsert_comment, repo, pr, text)
     publish(github.set_status, repo, sha, "failure" if status == "BLOCKED" else "success",
             f"{len(findings)} findings, {status.lower()}")

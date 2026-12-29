@@ -139,11 +139,38 @@ def sizing_section(sizing):
     return lines
 
 
-def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None, sizing=None):
+def intent_section(intent):
+    if not intent:
+        return []
+    lines = ["\n### Intent check (AI agent)"]
+    status, flags = intent["status"], intent["flags"]
+    if status == "no_changes":
+        lines.append("No planned resource is added, changed or removed.")
+    elif status == "ok" and flags:
+        lines.append(f"**⚠️ {len(flags)} change(s) not explained by the PR title and description:**")
+        lines += [f"- `{clean(f['address'])}` ({f['change']}): {prose(f['reason'])}" for f in flags]
+    elif status == "ok":
+        lines.append("The agent found every change explained by the title and description.")
+    elif status == "skipped":
+        lines.append("Not checked: no AI key is set.")
+    else:
+        lines.append("Not checked.")
+    if intent["note"]:
+        lines.append(f"Note: {prose(intent['note'].strip())}")
+    if intent["changes"]:
+        lines += ["", f"<details><summary>What this PR changes ({len(intent['changes'])})</summary>", ""]
+        lines += [f"- {c['change']}: `{clean(c['address'])}`" for c in intent["changes"]] + ["", "</details>"]
+    if status == "ok":
+        lines.append("Advice only: it can be wrong, and it does not change PASSED or BLOCKED.")
+    return lines
+
+
+def render(findings, skipped, unformatted, sha, plans=(), money=None, ai=None, sizing=None, intent=None):
     blocking = sum(f["severity"] in BLOCKING for f in findings)
     lines = [MARKER, f"## Terraform review: {'BLOCKED' if blocking else 'PASSED'}",
              f"Commit `{sha[:7]}`: {blocking} blocking, {len(findings) - blocking} other findings.",
              plan_summary(plans)]
+    lines += intent_section(intent or {})
     lines += cost_section(money or {})
     if findings:
         lines += ["", "| Severity | Rule | Resource | Location | Problem |", "| --- | --- | --- | --- | --- |"]
